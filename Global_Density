@@ -2,6 +2,6 @@ MATCH (n)
 WITH count(n) AS N
 MATCH ()-[r]->()
 WITH N, count(r) AS E
-RETURN N AS Totale_Nodi, 
-       E AS Totale_Relazioni, 
-       toFloat(E) / (N * (N - 1)) AS Densita_Globale;
+RETURN N AS Total_Nodes, 
+       E AS Total_Edges, 
+       toFloat(E) / (N * (N - 1)) AS Global_Density;
