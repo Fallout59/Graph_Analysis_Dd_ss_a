@@ -1,0 +1,7 @@
+CALL gds.pageRank.stream(‘ddosiaGraph’)
+YIELD nodeId, score
+RETURN labels(gds.util.asNode(nodeId)) AS Type,
+       COALESCE(gds.util.asNode(nodeId).name, gds.util.asNode(nodeId).value) AS Name_or_Value,
+       score AS PageRank_Score
+ORDER BY score DESC
+LIMIT 15;
