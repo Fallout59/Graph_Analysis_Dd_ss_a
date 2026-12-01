@@ -1,0 +1,6 @@
+MATCH (n)
+WHERE n:Campaign OR n:Sector
+RETURN labels(n) AS Categoria, 
+       n.name AS Nome_Nodo, 
+       COUNT { (n)--() } AS Total_Degree
+ORDER BY Grado_Totale DESC;
