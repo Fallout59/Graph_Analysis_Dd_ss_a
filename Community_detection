@@ -1,0 +1,8 @@
+CALL gds.louvain.stream(‘ddosiaGraph’)
+YIELD nodeId, communityId
+WITH gds.util.asNode(nodeId) AS n, communityId
+RETURN communityId AS Community_ID, 
+       labels(n) AS Category, 
+       count(n) AS Number_of_Nodes, 
+       collect(COALESCE(n.name, n.value))[0..10] AS Node_Examples
+ORDER BY Community_ID, Number_of_Nodes DESC;
