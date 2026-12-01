@@ -1,0 +1,109 @@
+// 1. IMPORTING TARGETS AND CAMPAIGNS (Strategic Area)
+LOAD CSV WITH HEADERS FROM 'file:///targets_analysis.csv' AS row FIELDTERMINATOR ';'
+WITH row
+WHERE row.Target_Name IS NOT NULL
+MERGE (a:Actor {name: 'NoName057(16)'})
+SET a.type = 'Hacktivist', a.allegiance = 'Russia'
+MERGE (m:Malware {name: 'DDoSia'})
+SET m.type = 'Botnet'
+MERGE (camp:Campaign {name: row.Campaign_Name})
+SET
+  camp.date =
+    CASE
+      WHEN row.Date IS NOT NULL THEN date(row.Date)
+      ELSE null
+    END,
+  camp.claimed_motivation = row.Claimed_Motivation,
+  camp.source_evidence = row.Source_Evidence
+MERGE (t:Target {name: row.Target_Name})
+SET t.url = row.Target_URL, t.is_critical = (row.Is_Critical_Infra = 'True')
+// Relazioni Strategiche fisse
+MERGE (a)-[:LAUNCHED]->(camp)
+MERGE (a)-[:USES]->(m)
+MERGE (camp)-[:TARGETS]->(t)
+
+// Safely create the Sector node and its relationship (avoids a null error)
+FOREACH (_ IN
+CASE
+  WHEN row.Sector IS NOT NULL AND trim(row.Sector) <> '' THEN [1]
+  ELSE []
+END |
+  MERGE (s:Sector {name: trim(row.Sector)})
+  MERGE (t)-[:BELONGS_TO]->(s)
+)
+// Safely create the Country node and its relationship (avoids a null error)
+FOREACH (_ IN
+CASE
+  WHEN row.Country IS NOT NULL AND trim(row.Country) <> '' THEN [1]
+  ELSE []
+END |
+  MERGE (c:Country {name: trim(row.Country)})
+  MERGE (t)-[:LOCATED_IN]->(c)
+);
+// 2. IMPORT OF INFRASTRUCTURE AND TECHNICAL REPORTS (Technical Department)
+LOAD CSV WITH HEADERS FROM 'file:///infrastructure_iocs.csv' AS row FIELDTERMINATOR ';'
+WITH row
+WHERE row.Indicator_Value IS NOT NULL
+
+// Create or match the indicator by updating all metadata
+MERGE (i:Indicator {value: row.Indicator_Value})
+SET
+  i.type = row.Indicator_Type,
+  i.role = row.Role,
+  i.location = row.Location,
+  i.community_score = toInteger(row.Community_score),
+  i.source_report = row.Source_Report,
+  i.valid_from =
+    CASE
+      WHEN row.Valid_from IS NOT NULL THEN date(row.Valid_from)
+      ELSE null
+    END,
+  i.valid_until =
+    CASE
+      WHEN row.Valid_until IS NOT NULL THEN date(row.Valid_until)
+      ELSE null
+    END
+
+// 3. TECHNICAL REPORTS (Categorized by Role as per the thesis structure)
+WITH row, i
+MATCH (m:Malware {name: 'DDoSia'})
+FOREACH (_ IN
+CASE
+  WHEN
+    row.Role CONTAINS 'C2' OR
+    row.Role CONTAINS 'Bot' OR
+    row.Role CONTAINS 'Proxy'
+    THEN [1]
+  ELSE []
+END |
+  MERGE (m)-[:COMMUNICATES_WITH]->(i)
+)
+FOREACH (_ IN
+CASE
+  WHEN row.Role CONTAINS 'Payload' THEN [1]
+  ELSE []
+END |
+  MERGE (m)-[:HAS_VARIANT]->(i)
+)
+FOREACH (_ IN
+CASE
+  WHEN
+    row.Role CONTAINS 'Distribution' OR
+    row.Role CONTAINS 'Scanner' OR
+    row.Role CONTAINS 'Compromised'
+    THEN [1]
+  ELSE []
+END |
+  MERGE (i)-[:HOSTS]->(m)
+)
+// 4. CREATING A BRIDGE (Pivoting: Indicator -> Campaign)
+// Mathematically links the technical infrastructure to strategic campaigns
+WITH row, i
+FOREACH (_ IN
+CASE
+  WHEN row.Campaign_Name IS NOT NULL AND trim(row.Campaign_Name) <> '' THEN [1]
+  ELSE []
+END |
+  MERGE (camp:Campaign {name: trim(row.Campaign_Name)})
+  MERGE (i)-[:USED_IN]->(camp)
+);
